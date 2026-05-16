@@ -1,0 +1,2234 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spell Beat / 拼写音游 Demo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg0: #070a14;
+        --bg1: #0b1020;
+        --panel: #0e1833;
+        --line: rgba(77, 255, 181, 0.35);
+        --glow: #4dffb5;
+        --warn: #ff4d9d;
+        --gold: #ffd24d;
+        --text: #cfe8ff;
+        --muted: rgba(207, 232, 255, 0.7);
+        --shadow: rgba(0, 0, 0, 0.55);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        color: var(--text);
+        background: radial-gradient(1200px 700px at 70% 10%, rgba(77, 255, 181, 0.18), transparent 65%),
+          radial-gradient(900px 500px at 20% 80%, rgba(255, 77, 157, 0.14), transparent 60%),
+          linear-gradient(180deg, var(--bg0), var(--bg1));
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        overflow: hidden;
+      }
+
+      .scanlines {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.18;
+        background: repeating-linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0) 0px,
+          rgba(255, 255, 255, 0) 2px,
+          rgba(255, 255, 255, 0.06) 3px,
+          rgba(255, 255, 255, 0) 4px
+        );
+        mix-blend-mode: overlay;
+      }
+
+      .grain {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.14;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+        background-size: 160px 160px;
+        mix-blend-mode: overlay;
+      }
+
+      .app {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      .stage {
+        width: min(980px, 96vw);
+        border: 4px solid rgba(77, 255, 181, 0.35);
+        box-shadow: 0 18px 60px var(--shadow), 0 0 0 2px rgba(7, 10, 20, 0.6) inset;
+        background: linear-gradient(180deg, rgba(14, 24, 51, 0.7), rgba(10, 16, 35, 0.7));
+        position: relative;
+        overflow: hidden;
+      }
+
+      .stage::before {
+        content: "";
+        position: absolute;
+        inset: -2px;
+        background: radial-gradient(600px 260px at 50% 0%, rgba(77, 255, 181, 0.12), transparent 60%);
+        pointer-events: none;
+      }
+
+      .stage.combo10 {
+        border-color: rgba(77, 255, 181, 0.55);
+        box-shadow: 0 18px 60px var(--shadow), 0 0 22px rgba(77, 255, 181, 0.14), 0 0 0 2px rgba(7, 10, 20, 0.6) inset;
+      }
+
+      .stage.combo20 {
+        border-color: rgba(255, 210, 77, 0.75);
+        box-shadow: 0 18px 60px var(--shadow), 0 0 28px rgba(255, 210, 77, 0.16), 0 0 0 2px rgba(7, 10, 20, 0.6) inset;
+      }
+
+      .stage.combo50 {
+        border-color: rgba(255, 77, 157, 0.75);
+        box-shadow: 0 18px 60px var(--shadow), 0 0 34px rgba(255, 77, 157, 0.18), 0 0 0 2px rgba(7, 10, 20, 0.6) inset;
+      }
+
+      .top-progress {
+        padding: 10px 18px 10px;
+        border-bottom: 2px solid rgba(77, 255, 181, 0.18);
+        display: grid;
+        grid-template-columns: 120px 1fr 64px;
+        gap: 14px;
+        align-items: center;
+      }
+
+      .tp-label {
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: rgba(207, 232, 255, 0.78);
+      }
+
+      .tp-bar {
+        height: 10px;
+        border: 2px solid rgba(77, 255, 181, 0.22);
+        background: rgba(7, 10, 20, 0.35);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        overflow: hidden;
+      }
+
+      .tp-bar > div {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, rgba(77, 255, 181, 0.85), rgba(255, 210, 77, 0.75));
+      }
+
+      .tp-pct {
+        text-align: right;
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: rgba(207, 232, 255, 0.72);
+      }
+
+      .header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 18px 12px;
+        border-bottom: 2px solid rgba(77, 255, 181, 0.12);
+      }
+
+      .brand {
+        display: grid;
+        gap: 8px;
+      }
+
+      .brand-title {
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 20px;
+        line-height: 1.2;
+        letter-spacing: 1px;
+        text-shadow: 0 0 18px rgba(77, 255, 181, 0.25);
+      }
+
+      .brand-sub {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .hud {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        justify-content: flex-end;
+      }
+
+      .pill {
+        padding: 10px 12px;
+        border: 2px solid rgba(207, 232, 255, 0.25);
+        background: rgba(7, 10, 20, 0.35);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        min-width: 120px;
+      }
+
+      .pill .k {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .pill .v {
+        margin-top: 6px;
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 1.2;
+      }
+
+      .content {
+        display: grid;
+        grid-template-columns: 1fr;
+        padding: 18px;
+        gap: 14px;
+      }
+
+      .panel {
+        border: 2px solid rgba(207, 232, 255, 0.2);
+        background: rgba(7, 10, 20, 0.35);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        padding: 16px;
+      }
+
+      .row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        cursor: pointer;
+        user-select: none;
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 11px;
+        letter-spacing: 0.5px;
+        padding: 12px 12px;
+        color: var(--text);
+        background: rgba(77, 255, 181, 0.08);
+        border: 2px solid rgba(77, 255, 181, 0.55);
+        box-shadow: 0 8px 0 rgba(77, 255, 181, 0.2);
+        transition: transform 80ms ease, filter 120ms ease;
+      }
+
+      .btn:hover {
+        filter: brightness(1.1);
+      }
+
+      .btn:active {
+        transform: translateY(6px);
+        box-shadow: 0 2px 0 rgba(77, 255, 181, 0.2);
+      }
+
+      .btn.secondary {
+        background: rgba(207, 232, 255, 0.06);
+        border-color: rgba(207, 232, 255, 0.35);
+        box-shadow: 0 8px 0 rgba(207, 232, 255, 0.14);
+      }
+
+      .btn.danger {
+        background: rgba(255, 77, 157, 0.08);
+        border-color: rgba(255, 77, 157, 0.55);
+        box-shadow: 0 8px 0 rgba(255, 77, 157, 0.18);
+      }
+
+      .btn.toggle[aria-pressed="true"] {
+        outline: 2px solid rgba(255, 210, 77, 0.75);
+        outline-offset: 2px;
+        background: rgba(255, 210, 77, 0.09);
+        border-color: rgba(255, 210, 77, 0.8);
+        box-shadow: 0 8px 0 rgba(255, 210, 77, 0.18);
+      }
+
+      .help {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .game-wrap {
+        display: grid;
+        grid-template-columns: 1fr 280px;
+        gap: 14px;
+        align-items: start;
+      }
+
+      @media (max-width: 860px) {
+        .game-wrap {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .canvas-shell {
+        border: 2px solid rgba(77, 255, 181, 0.25);
+        background: rgba(7, 10, 20, 0.45);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        padding: 10px;
+        position: relative;
+      }
+
+      canvas {
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        display: block;
+      }
+
+      .toast {
+        position: absolute;
+        left: 14px;
+        bottom: 16px;
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 12px;
+        letter-spacing: 1px;
+        text-shadow: 0 0 16px rgba(77, 255, 181, 0.25);
+        opacity: 0;
+        transform: translateY(8px);
+        transition: opacity 90ms ease, transform 90ms ease;
+        pointer-events: none;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .toast.perfect {
+        color: var(--glow);
+      }
+
+      .toast.great {
+        color: rgba(77, 255, 181, 0.85);
+      }
+
+      .toast.good {
+        color: var(--gold);
+      }
+
+      .toast.bad {
+        color: rgba(255, 77, 157, 0.85);
+      }
+
+      .toast.miss {
+        color: var(--warn);
+      }
+
+      .pulse {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        background: radial-gradient(420px 180px at 50% 85%, rgba(77, 255, 181, 0.2), transparent 60%);
+        transition: opacity 120ms ease;
+      }
+
+      .pulse.on {
+        opacity: 1;
+      }
+
+      .flash {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        background: radial-gradient(700px 260px at 50% 60%, rgba(255, 210, 77, 0.28), transparent 60%),
+          linear-gradient(180deg, rgba(255, 210, 77, 0.05), rgba(77, 255, 181, 0.06));
+        transition: opacity 120ms ease;
+      }
+
+      .flash.on {
+        opacity: 1;
+      }
+
+      .word-card {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        border: 2px solid rgba(207, 232, 255, 0.26);
+        background: rgba(7, 10, 20, 0.82);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset, 0 14px 34px rgba(0, 0, 0, 0.45);
+        padding: 12px 12px;
+        display: grid;
+        gap: 8px;
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: opacity 140ms ease, transform 140ms ease;
+        pointer-events: none;
+      }
+
+      .word-card.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .word-card .w {
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--glow);
+      }
+
+      .word-card .m {
+        color: rgba(207, 232, 255, 0.72);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .shake {
+        animation: shake 160ms steps(2, end);
+      }
+
+      @keyframes shake {
+        0% {
+          transform: translate(0, 0);
+        }
+        20% {
+          transform: translate(-2px, 1px);
+        }
+        40% {
+          transform: translate(2px, -1px);
+        }
+        60% {
+          transform: translate(-2px, -1px);
+        }
+        80% {
+          transform: translate(2px, 1px);
+        }
+        100% {
+          transform: translate(0, 0);
+        }
+      }
+
+      .keycap {
+        display: grid;
+        place-items: center;
+        padding: 14px 10px;
+        border: 2px solid rgba(207, 232, 255, 0.28);
+        background: rgba(7, 10, 20, 0.35);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+      }
+
+      .keycap .k {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .keycap .v {
+        margin-top: 10px;
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 18px;
+      }
+
+      .keycap.hit {
+        border-color: rgba(77, 255, 181, 0.75);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset, 0 0 22px rgba(77, 255, 181, 0.22);
+      }
+
+      .keycap.warn {
+        border-color: rgba(255, 77, 157, 0.75);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset, 0 0 22px rgba(255, 77, 157, 0.2);
+      }
+
+      .word {
+        display: grid;
+        gap: 10px;
+      }
+
+      .word .label {
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .word .text {
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        word-break: break-all;
+      }
+
+      .word .progress {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .chip {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        border: 2px solid rgba(207, 232, 255, 0.22);
+        background: rgba(7, 10, 20, 0.25);
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 10px;
+      }
+
+      .chip.done {
+        border-color: rgba(77, 255, 181, 0.7);
+        color: var(--glow);
+        background: rgba(77, 255, 181, 0.07);
+      }
+
+      .chip.next {
+        border-color: rgba(255, 210, 77, 0.8);
+        color: var(--gold);
+        background: rgba(255, 210, 77, 0.08);
+      }
+
+      .footer {
+        padding: 12px 18px 18px;
+        border-top: 2px solid rgba(77, 255, 181, 0.18);
+        color: rgba(207, 232, 255, 0.55);
+        font-size: 11px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ach-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .ach-item {
+        border: 2px solid rgba(207, 232, 255, 0.18);
+        background: rgba(7, 10, 20, 0.32);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        padding: 12px 12px;
+        display: grid;
+        gap: 10px;
+      }
+
+      .ach-top {
+        display: grid;
+        gap: 6px;
+      }
+
+      .ach-name {
+        font-family: "Press Start 2P", ui-monospace, monospace;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .ach-desc {
+        color: rgba(207, 232, 255, 0.75);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+
+      .ach-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ach-state {
+        color: rgba(207, 232, 255, 0.6);
+        font-size: 11px;
+      }
+
+      .ach-bar {
+        height: 8px;
+        border: 2px solid rgba(77, 255, 181, 0.22);
+        background: rgba(7, 10, 20, 0.35);
+        box-shadow: 0 0 0 2px rgba(7, 10, 20, 0.55) inset;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ach-bar > div {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, rgba(77, 255, 181, 0.8), rgba(255, 210, 77, 0.75));
+      }
+
+      .btn.small {
+        padding: 10px 10px;
+        font-size: 10px;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scanlines"></div>
+    <div class="grain"></div>
+
+    <div class="app">
+      <div class="stage" id="stage">
+        <div class="top-progress" id="topProgress">
+          <div class="tp-label" id="levelLabel">LEVEL</div>
+          <div class="tp-bar"><div id="levelFill"></div></div>
+          <div class="tp-pct" id="levelPct">0%</div>
+        </div>
+        <div class="header">
+          <div class="brand">
+            <div class="brand-title">SPELL BEAT</div>
+            <div class="brand-sub">在节拍线上敲出正确字母 · Perfect/Great/Good/Bad/Miss · 多模式挑战</div>
+          </div>
+          <div class="hud" id="hud" aria-live="polite">
+            <div class="pill">
+              <div class="k">COMBO</div>
+              <div class="v" id="hudCombo">0</div>
+            </div>
+            <div class="pill">
+              <div class="k">TIME</div>
+              <div class="v" id="hudTime">--</div>
+            </div>
+            <div class="pill">
+              <div class="k">MISS</div>
+              <div class="v" id="hudMiss">0</div>
+            </div>
+            <div class="pill">
+              <div class="k">SHIELD</div>
+              <div class="v" id="hudShield">0</div>
+            </div>
+            <div class="pill">
+              <div class="k">COINS</div>
+              <div class="v" id="hudCoins">0</div>
+            </div>
+            <div class="pill">
+              <div class="k">SCORE</div>
+              <div class="v" id="hudScore">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="panel" id="screenHome">
+            <div class="row" style="justify-content: space-between; align-items: center">
+              <div style="display: grid; gap: 10px">
+                <div style="font-family: 'Press Start 2P', ui-monospace, monospace; font-size: 12px; line-height: 1.6">
+                  选择模式 / 节奏
+                </div>
+                <div class="help">提示：开始后用键盘输入字母（A-Z）。每次只判定“下一个需要的字母”。</div>
+              </div>
+              <div class="row" style="justify-content: flex-end">
+                <button class="btn secondary" id="btnAchHome">ACHIEVEMENTS</button>
+                <button class="btn" id="btnStart">START</button>
+              </div>
+            </div>
+
+            <div style="height: 14px"></div>
+
+            <div class="row" aria-label="Mode">
+              <button class="btn toggle" id="modeSolo" aria-pressed="true">SOLO</button>
+              <button class="btn toggle" id="modeTime" aria-pressed="false">TIME 90s</button>
+              <button class="btn toggle" id="modeEndless" aria-pressed="false">ENDLESS</button>
+            </div>
+
+            <div style="height: 10px"></div>
+
+            <div class="row" aria-label="Word Bank">
+              <button class="btn secondary toggle" id="bankBasic" aria-pressed="true">BASIC</button>
+              <button class="btn secondary toggle" id="bankTech" aria-pressed="false">TECH</button>
+              <button class="btn secondary toggle" id="bankSlang" aria-pressed="false">SLANG</button>
+            </div>
+
+            <div style="height: 10px"></div>
+
+            <div class="row" aria-label="Speed">
+              <button class="btn secondary toggle" id="spdSlow" aria-pressed="false">SLOW</button>
+              <button class="btn secondary toggle" id="spdMid" aria-pressed="true">MID</button>
+              <button class="btn secondary toggle" id="spdFast" aria-pressed="false">FAST</button>
+            </div>
+
+            <div style="height: 12px"></div>
+
+            <div class="row" aria-label="Speed Multiplier">
+              <button class="btn toggle" id="mul075" aria-pressed="false">0.75x</button>
+              <button class="btn toggle" id="mul100" aria-pressed="true">1x</button>
+              <button class="btn toggle" id="mul125" aria-pressed="false">1.25x</button>
+              <button class="btn toggle" id="mul150" aria-pressed="false">1.5x</button>
+            </div>
+
+            <div style="height: 12px"></div>
+
+            <div class="help">
+              判定窗：Perfect / Great / Good / Bad / Miss；错键也判定并触发相应惩罚。<br />
+              TIME 模式：90 秒内尽可能高分，失误会扣时间；ENDLESS：3 次 Miss 结束。<br />
+              音频由浏览器合成，首次开始需点击按钮以授权播放。
+            </div>
+          </div>
+
+          <div class="game-wrap hidden" id="screenPlay">
+            <div class="canvas-shell" id="canvasShell">
+              <div class="pulse" id="beatPulse"></div>
+              <div class="flash" id="goldFlash"></div>
+              <div class="word-card" id="wordCard">
+                <div class="w" id="cardWord">WORD</div>
+                <div class="m" id="cardMeaning">Meaning</div>
+              </div>
+              <canvas id="gameCanvas" width="640" height="360"></canvas>
+              <div class="toast" id="judgeToast">PERFECT</div>
+            </div>
+
+            <div class="panel" style="display: grid; gap: 12px">
+              <div class="word">
+                <div class="label">TARGET WORD</div>
+                <div class="text" id="wordText">----</div>
+                <div class="progress" id="wordProgress"></div>
+              </div>
+
+              <div class="keycap" id="nextKeycap">
+                <div class="k">NEXT KEY</div>
+                <div class="v" id="nextKey">?</div>
+              </div>
+
+              <div class="row">
+                <button class="btn secondary" id="btnPause">PAUSE</button>
+                <button class="btn danger" id="btnRestart">RESTART</button>
+              </div>
+
+              <div class="help" style="margin-top: 6px">
+                说明：音符下落到判定线附近再按键；按错字母也会 Miss。<br />
+                你可以直接狂敲，但连击会更难维持。
+              </div>
+            </div>
+          </div>
+
+          <div class="panel hidden" id="screenResult">
+            <div style="display: grid; gap: 10px">
+              <div style="font-family: 'Press Start 2P', ui-monospace, monospace; font-size: 12px; line-height: 1.6">
+                RESULT
+              </div>
+              <div class="row">
+                <div class="pill">
+                  <div class="k">RANK</div>
+                  <div class="v" id="resRank">C</div>
+                </div>
+                <div class="pill" style="min-width: 220px">
+                  <div class="k">TITLE</div>
+                  <div class="v" id="resTitle">ROOKIE</div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="pill">
+                  <div class="k">SCORE</div>
+                  <div class="v" id="resScore">0</div>
+                </div>
+                <div class="pill">
+                  <div class="k">MAX COMBO</div>
+                  <div class="v" id="resMaxCombo">0</div>
+                </div>
+                <div class="pill">
+                  <div class="k">ACC</div>
+                  <div class="v" id="resAcc">0%</div>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="pill">
+                  <div class="k">PERFECT</div>
+                  <div class="v" id="resP">0</div>
+                </div>
+                <div class="pill">
+                  <div class="k">GREAT</div>
+                  <div class="v" id="resGr">0</div>
+                </div>
+                <div class="pill">
+                  <div class="k">GOOD</div>
+                  <div class="v" id="resG">0</div>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="pill">
+                  <div class="k">BAD</div>
+                  <div class="v" id="resB">0</div>
+                </div>
+                <div class="pill">
+                  <div class="k">MISS</div>
+                  <div class="v" id="resM">0</div>
+                </div>
+              </div>
+
+              <div class="row" style="margin-top: 8px">
+                <button class="btn" id="btnAgain">AGAIN</button>
+                <button class="btn secondary" id="btnBack">BACK</button>
+                <button class="btn secondary" id="btnAchRes">ACHIEVEMENTS</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel hidden" id="screenAch">
+            <div style="display: grid; gap: 12px">
+              <div class="row" style="justify-content: space-between; align-items: center">
+                <div style="font-family: 'Press Start 2P', ui-monospace, monospace; font-size: 12px; line-height: 1.6">
+                  ACHIEVEMENTS
+                </div>
+                <div class="row" style="justify-content: flex-end; align-items: center">
+                  <div class="pill">
+                    <div class="k">COINS</div>
+                    <div class="v" id="achCoins">0</div>
+                  </div>
+                  <button class="btn secondary" id="btnAchBack">BACK</button>
+                </div>
+              </div>
+              <div class="help">完成成就可领取金币（仅本地保存）。</div>
+              <div class="ach-list" id="achList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer">
+          <div>Keys: A-Z · Pause: Space · Restart: R</div>
+          <div>Demo: 纯 HTML 文件可直接打开运行</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      ;(() => {
+        const ui = {
+          stage: document.getElementById("stage"),
+          hud: document.getElementById("hud"),
+          hudScore: document.getElementById("hudScore"),
+          hudCombo: document.getElementById("hudCombo"),
+          hudTime: document.getElementById("hudTime"),
+          hudMiss: document.getElementById("hudMiss"),
+          hudShield: document.getElementById("hudShield"),
+          hudCoins: document.getElementById("hudCoins"),
+          levelLabel: document.getElementById("levelLabel"),
+          levelFill: document.getElementById("levelFill"),
+          levelPct: document.getElementById("levelPct"),
+          home: document.getElementById("screenHome"),
+          play: document.getElementById("screenPlay"),
+          result: document.getElementById("screenResult"),
+          ach: document.getElementById("screenAch"),
+          btnStart: document.getElementById("btnStart"),
+          btnAchHome: document.getElementById("btnAchHome"),
+          btnAchRes: document.getElementById("btnAchRes"),
+          btnAchBack: document.getElementById("btnAchBack"),
+          achCoins: document.getElementById("achCoins"),
+          achList: document.getElementById("achList"),
+          modeSolo: document.getElementById("modeSolo"),
+          modeTime: document.getElementById("modeTime"),
+          modeEndless: document.getElementById("modeEndless"),
+          bankBasic: document.getElementById("bankBasic"),
+          bankTech: document.getElementById("bankTech"),
+          bankSlang: document.getElementById("bankSlang"),
+          spdSlow: document.getElementById("spdSlow"),
+          spdMid: document.getElementById("spdMid"),
+          spdFast: document.getElementById("spdFast"),
+          mul075: document.getElementById("mul075"),
+          mul100: document.getElementById("mul100"),
+          mul125: document.getElementById("mul125"),
+          mul150: document.getElementById("mul150"),
+          canvas: document.getElementById("gameCanvas"),
+          canvasShell: document.getElementById("canvasShell"),
+          toast: document.getElementById("judgeToast"),
+          pulse: document.getElementById("beatPulse"),
+          goldFlash: document.getElementById("goldFlash"),
+          wordCard: document.getElementById("wordCard"),
+          cardWord: document.getElementById("cardWord"),
+          cardMeaning: document.getElementById("cardMeaning"),
+          wordText: document.getElementById("wordText"),
+          wordProgress: document.getElementById("wordProgress"),
+          nextKeycap: document.getElementById("nextKeycap"),
+          nextKey: document.getElementById("nextKey"),
+          btnPause: document.getElementById("btnPause"),
+          btnRestart: document.getElementById("btnRestart"),
+          resRank: document.getElementById("resRank"),
+          resTitle: document.getElementById("resTitle"),
+          resScore: document.getElementById("resScore"),
+          resMaxCombo: document.getElementById("resMaxCombo"),
+          resAcc: document.getElementById("resAcc"),
+          resP: document.getElementById("resP"),
+          resGr: document.getElementById("resGr"),
+          resG: document.getElementById("resG"),
+          resB: document.getElementById("resB"),
+          resM: document.getElementById("resM"),
+          btnAgain: document.getElementById("btnAgain"),
+          btnBack: document.getElementById("btnBack"),
+        }
+
+        const config = {
+          lanes: 4,
+          leadMs: 1700,
+          perfectMs: 20,
+          greatMs: 40,
+          goodMs: 70,
+          badMs: 100,
+          basePerfect: 100,
+          baseGreat: 80,
+          baseGood: 50,
+          baseBad: 20,
+          judgeMulPerfect: 1.0,
+          judgeMulGreat: 0.8,
+          judgeMulGood: 0.5,
+          judgeMulBad: 0.2,
+          levelTargetLetters: 300,
+          levelSlackLetters: 10,
+          timeAttackMs: 90_000,
+          timePenaltyMs: 2000,
+          slowEffectMs: 4500,
+        }
+
+        const bankOrder = ["basic", "tech", "slang"]
+        const wordBanks = {
+          basic: {
+            name: "BASIC",
+            diff: 1.0,
+            levels: [
+              { word: "PIXEL", meaning: "像素；复古画面基本单位" },
+              { word: "SPELL", meaning: "拼写；把字母按顺序写出来" },
+              { word: "BEAT", meaning: "节拍；音乐的律动点" },
+              { word: "RHYTHM", meaning: "节奏；节拍组织方式" },
+              { word: "ARCADE", meaning: "街机；复古游戏厅风格" },
+              { word: "NEON", meaning: "霓虹；夜色中的高亮光" },
+              { word: "COMBO", meaning: "连击；连续命中次数" },
+              { word: "TIMING", meaning: "时机；按键与拍点的对齐" },
+              { word: "PERFECT", meaning: "完美；最精准的判定" },
+              { word: "KEYBOARD", meaning: "键盘；本作主要输入方式" },
+            ],
+          },
+          tech: {
+            name: "TECH",
+            diff: 1.2,
+            levels: [
+              { word: "ALGORITHM", meaning: "算法；解决问题的步骤方法" },
+              { word: "KERNEL", meaning: "内核；系统核心部分" },
+              { word: "CLOUD", meaning: "云；远程计算与存储" },
+              { word: "NETWORK", meaning: "网络；设备与服务的连接" },
+              { word: "DATABASE", meaning: "数据库；结构化数据存储" },
+              { word: "PROTOCOL", meaning: "协议；通信规则" },
+              { word: "COMPILER", meaning: "编译器；把代码翻译成机器可执行" },
+              { word: "FUNCTION", meaning: "函数；可复用的逻辑单元" },
+              { word: "VARIABLE", meaning: "变量；可变的数据容器" },
+              { word: "PACKAGE", meaning: "包；模块与依赖的集合" },
+            ],
+          },
+          slang: {
+            name: "SLANG",
+            diff: 1.5,
+            levels: [
+              { word: "NOOB", meaning: "菜鸟；新手玩家" },
+              { word: "NERF", meaning: "削弱；降低角色/武器强度" },
+              { word: "BUFF", meaning: "增益；提升属性或强度" },
+              { word: "SMURF", meaning: "小号；高手用小号打低分段" },
+              { word: "SPEEDRUN", meaning: "速通；追求最短通关时间" },
+              { word: "CLUTCH", meaning: "关键操作；极限翻盘" },
+              { word: "CARRY", meaning: "带飞；一人输出带队" },
+              { word: "PWNED", meaning: "被碾压；网络俚语的“打爆”" },
+              { word: "GRIND", meaning: "肝；重复刷取提升" },
+              { word: "META", meaning: "版本答案；当前最强套路" },
+            ],
+          },
+        }
+
+        const rng = (() => {
+          let seed = 0x6d2b79f5
+          return () => {
+            seed |= 0
+            seed = (seed + 0x6d2b79f5) | 0
+            let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+          }
+        })()
+
+        function shuffleCopy(arr) {
+          const copy = [...arr]
+          for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1))
+            const tmp = copy[i]
+            copy[i] = copy[j]
+            copy[j] = tmp
+          }
+          return copy
+        }
+
+        function buildLevelWords(targetLetters, slackLetters) {
+          const pool = getActiveBank().levels.map((x) => x.word)
+          const bag = shuffleCopy(pool)
+          const minTotal = targetLetters - slackLetters
+          const maxTotal = targetLetters + slackLetters
+
+          let bagIdx = 0
+          let total = 0
+          const out = []
+
+          function nextFromBag() {
+            if (bagIdx >= bag.length) {
+              const again = shuffleCopy(pool)
+              bag.splice(0, bag.length, ...again)
+              bagIdx = 0
+            }
+            const w = bag[bagIdx]
+            bagIdx++
+            return w
+          }
+
+          while (total < minTotal) {
+            const remain = maxTotal - total
+            let word = null
+
+            for (let i = 0; i < 12; i++) {
+              const cand = nextFromBag()
+              if (cand.length <= remain) {
+                word = cand
+                break
+              }
+            }
+
+            if (!word) {
+              if (total >= minTotal) break
+              word = nextFromBag()
+            }
+
+            out.push(word)
+            total += word.length
+          }
+
+          return out
+        }
+
+        function getUnlockedIndex() {
+          const v = Number(localStorage.getItem("spellbeat_unlock") || "0")
+          if (!Number.isFinite(v)) return 0
+          return clamp(Math.floor(v), 0, bankOrder.length - 1)
+        }
+
+        function setUnlockedIndex(v) {
+          localStorage.setItem("spellbeat_unlock", String(clamp(v, 0, bankOrder.length - 1)))
+          syncBankLocks()
+          if (getUnlockedIndex() >= bankOrder.length - 1) {
+            achievements.unlock("unlock_all")
+          }
+        }
+
+        function getActiveBankId() {
+          const id = String(localStorage.getItem("spellbeat_bank") || "basic")
+          const idx = Math.max(0, bankOrder.indexOf(id))
+          const unlocked = getUnlockedIndex()
+          if (idx > unlocked) {
+            const safe = bankOrder[unlocked] || "basic"
+            localStorage.setItem("spellbeat_bank", safe)
+            return safe
+          }
+          return id
+        }
+
+        function setActiveBankId(id) {
+          localStorage.setItem("spellbeat_bank", id)
+          syncBankToggles()
+        }
+
+        function getActiveBank() {
+          const id = getActiveBankId()
+          return wordBanks[id] || wordBanks.basic
+        }
+
+        function syncBankLocks() {
+          const unlocked = getUnlockedIndex()
+          const ids = ["basic", "tech", "slang"]
+          const els = [ui.bankBasic, ui.bankTech, ui.bankSlang]
+          for (let i = 0; i < els.length; i++) {
+            const locked = i > unlocked
+            els[i].disabled = locked
+            els[i].style.opacity = locked ? "0.45" : "1"
+            els[i].textContent = locked ? `${wordBanks[ids[i]].name} [LOCK]` : wordBanks[ids[i]].name
+          }
+        }
+
+        function syncBankToggles() {
+          const id = getActiveBankId()
+          setPressed(ui.bankBasic, id === "basic")
+          setPressed(ui.bankTech, id === "tech")
+          setPressed(ui.bankSlang, id === "slang")
+        }
+
+        function clamp(n, a, b) {
+          return Math.max(a, Math.min(b, n))
+        }
+
+        function setPressed(el, pressed) {
+          el.setAttribute("aria-pressed", pressed ? "true" : "false")
+        }
+
+        const economy = (() => {
+          let coins = Number(localStorage.getItem("spellbeat_coins") || "0")
+          if (!Number.isFinite(coins)) coins = 0
+          coins = Math.max(0, Math.floor(coins))
+
+          function save() {
+            localStorage.setItem("spellbeat_coins", String(coins))
+          }
+
+          function add(n) {
+            const v = Math.max(0, Math.floor(Number(n) || 0))
+            if (v <= 0) return
+            coins += v
+            save()
+            renderCoins()
+          }
+
+          function get() {
+            return coins
+          }
+
+          return { add, get }
+        })()
+
+        function renderCoins() {
+          ui.hudCoins.textContent = String(economy.get())
+          ui.achCoins.textContent = String(economy.get())
+        }
+
+        const achievements = (() => {
+          const defs = [
+            { id: "first_play", name: "第一次出击", desc: "完成任意一局对战", reward: 50, kind: "binary" },
+            { id: "gold_hit", name: "金色瞬间", desc: "命中一次金色 Perfect+", reward: 80, kind: "binary" },
+            { id: "shield_save", name: "护盾救命", desc: "护盾抵消一次 Miss", reward: 80, kind: "binary" },
+            { id: "word_perfect", name: "单词拼写大师", desc: "拼完一个单词且全部为 Perfect", reward: 120, kind: "binary" },
+            { id: "combo_50", name: "连击上手", desc: "单局连击达到 50", reward: 120, kind: "counter", goal: 50 },
+            { id: "combo_100", name: "连击怪物", desc: "单局连击达到 100", reward: 240, kind: "counter", goal: 100 },
+            { id: "no_miss_run", name: "稳如老狗", desc: "单局结算 Miss 为 0", reward: 160, kind: "binary" },
+            { id: "all_perfect_run", name: "节奏之神", desc: "单局除 Perfect 外无其他判定", reward: 360, kind: "binary" },
+            { id: "time_rank_a", name: "争分夺秒", desc: "TIME 模式结算达到 A 或更高", reward: 180, kind: "binary" },
+            { id: "endless_score", name: "刷分永动机", desc: "ENDLESS 模式单局得分达到 30000", reward: 220, kind: "counter", goal: 30000 },
+            { id: "unlock_all", name: "词库收藏家", desc: "解锁全部词库", reward: 260, kind: "binary" },
+            { id: "learn_20", name: "背词开门", desc: "累计完成 20 个单词", reward: 160, kind: "counter", goal: 20 },
+          ]
+
+          let store = {}
+          try {
+            store = JSON.parse(localStorage.getItem("spellbeat_ach") || "{}") || {}
+          } catch {
+            store = {}
+          }
+
+          let wordsDone = Number(localStorage.getItem("spellbeat_wordsDone") || "0")
+          if (!Number.isFinite(wordsDone)) wordsDone = 0
+          wordsDone = Math.max(0, Math.floor(wordsDone))
+
+          function save() {
+            localStorage.setItem("spellbeat_ach", JSON.stringify(store))
+          }
+
+          function getState(id) {
+            return store[id] || { unlocked: false, claimed: false, progress: 0 }
+          }
+
+          function setState(id, next) {
+            const prev = getState(id)
+            store[id] = { ...prev, ...next }
+            save()
+          }
+
+          function pop(text) {
+            ui.toast.textContent = text
+            ui.toast.classList.remove("perfect", "good", "miss", "great", "bad", "show")
+            ui.toast.classList.add("good")
+            ui.toast.classList.add("show")
+            window.setTimeout(() => ui.toast.classList.remove("show"), 900)
+          }
+
+          function unlock(id) {
+            const def = defs.find((d) => d.id === id)
+            if (!def) return
+            const s = getState(id)
+            if (s.unlocked) return
+            setState(id, { unlocked: true, progress: def.kind === "counter" ? Math.max(s.progress || 0, def.goal || 0) : 1 })
+            pop(`ACH: ${def.name}`)
+            renderAchievements()
+          }
+
+          function setProgress(id, value) {
+            const def = defs.find((d) => d.id === id)
+            if (!def) return
+            const s = getState(id)
+            const v = Math.max(Number(value) || 0, s.progress || 0)
+            if (v !== s.progress) setState(id, { progress: v })
+            if (def.kind === "counter" && !getState(id).unlocked && v >= (def.goal || 0)) {
+              unlock(id)
+            }
+          }
+
+          function claim(id) {
+            const def = defs.find((d) => d.id === id)
+            if (!def) return
+            const s = getState(id)
+            if (!s.unlocked || s.claimed) return
+            setState(id, { claimed: true })
+            economy.add(def.reward || 0)
+            renderAchievements()
+          }
+
+          function bumpWordsDone() {
+            wordsDone++
+            localStorage.setItem("spellbeat_wordsDone", String(wordsDone))
+            setProgress("learn_20", wordsDone)
+          }
+
+          function onCombo(maxCombo) {
+            setProgress("combo_50", maxCombo)
+            setProgress("combo_100", maxCombo)
+          }
+
+          function onGoldPerfect() {
+            unlock("gold_hit")
+          }
+
+          function onShieldSave() {
+            unlock("shield_save")
+          }
+
+          function onPerfectWord() {
+            unlock("word_perfect")
+          }
+
+          function onRunEnd(payload) {
+            unlock("first_play")
+            if (payload && payload.miss === 0) unlock("no_miss_run")
+            if (payload && payload.allPerfect) unlock("all_perfect_run")
+            if (payload && payload.mode === "time" && (payload.rank === "A" || payload.rank === "S" || payload.rank === "SS" || payload.rank === "SSS")) {
+              unlock("time_rank_a")
+            }
+            if (payload && payload.mode === "endless") {
+              setProgress("endless_score", payload.score || 0)
+            }
+          }
+
+          return {
+            getDefs: () => defs,
+            getState,
+            unlock,
+            setProgress,
+            claim,
+            bumpWordsDone,
+            onCombo,
+            onGoldPerfect,
+            onShieldSave,
+            onPerfectWord,
+            onRunEnd,
+          }
+        })()
+
+        function renderAchievements() {
+          ui.achCoins.textContent = String(economy.get())
+          ui.achList.innerHTML = ""
+          const defs = achievements.getDefs()
+          for (const def of defs) {
+            const s = achievements.getState(def.id)
+            const item = document.createElement("div")
+            item.className = "ach-item"
+
+            const top = document.createElement("div")
+            top.className = "ach-top"
+
+            const name = document.createElement("div")
+            name.className = "ach-name"
+            name.textContent = def.name
+
+            const desc = document.createElement("div")
+            desc.className = "ach-desc"
+            desc.textContent = def.desc
+
+            top.appendChild(name)
+            top.appendChild(desc)
+
+            const bar = document.createElement("div")
+            bar.className = "ach-bar"
+            const fill = document.createElement("div")
+            const goal = def.kind === "counter" ? Math.max(1, def.goal || 1) : 1
+            const prog = def.kind === "counter" ? Math.min(goal, Math.max(0, Number(s.progress) || 0)) : s.unlocked ? 1 : 0
+            fill.style.width = `${Math.round((prog / goal) * 100)}%`
+            bar.appendChild(fill)
+
+            const meta = document.createElement("div")
+            meta.className = "ach-meta"
+
+            const st = document.createElement("div")
+            st.className = "ach-state"
+            const statusText =
+              s.unlocked && s.claimed
+                ? `已领取 +${def.reward}`
+                : s.unlocked && !s.claimed
+                  ? `可领取 +${def.reward}`
+                  : def.kind === "counter"
+                    ? `${Math.floor(prog)}/${goal} · 奖励 +${def.reward}`
+                    : `未解锁 · 奖励 +${def.reward}`
+            st.textContent = statusText
+
+            const btn = document.createElement("button")
+            btn.className = "btn secondary small"
+            btn.textContent = s.unlocked ? (s.claimed ? "DONE" : `CLAIM +${def.reward}`) : "LOCKED"
+            btn.disabled = !s.unlocked || s.claimed
+            btn.addEventListener("click", () => achievements.claim(def.id))
+
+            meta.appendChild(st)
+            meta.appendChild(btn)
+
+            item.appendChild(top)
+            item.appendChild(bar)
+            item.appendChild(meta)
+            ui.achList.appendChild(item)
+          }
+        }
+
+        const audio = (() => {
+          let ctx = null
+          let master = null
+          let nextBeatTime = 0
+          let beatInterval = 0.5
+          let running = false
+          let timer = 0
+          let bpmNow = 120
+
+          function ensure() {
+            if (ctx) return
+            ctx = new (window.AudioContext || window.webkitAudioContext)()
+            master = ctx.createGain()
+            master.gain.value = 0.35
+            master.connect(ctx.destination)
+          }
+
+          function tick(at, accent) {
+            if (!ctx) return
+            const osc = ctx.createOscillator()
+            const gain = ctx.createGain()
+            osc.type = "square"
+            osc.frequency.value = accent ? 880 : 660
+            gain.gain.value = accent ? 0.18 : 0.12
+            osc.connect(gain)
+            gain.connect(master)
+            osc.start(at)
+            osc.stop(at + 0.04)
+          }
+
+          function blip(at, freq) {
+            if (!ctx) return
+            const osc = ctx.createOscillator()
+            const gain = ctx.createGain()
+            osc.type = "triangle"
+            osc.frequency.value = freq
+            gain.gain.value = 0.06
+            osc.connect(gain)
+            gain.connect(master)
+            osc.start(at)
+            osc.stop(at + 0.06)
+          }
+
+          function start(bpm, onBeat) {
+            ensure()
+            if (ctx.state === "suspended") ctx.resume()
+
+            bpmNow = bpm
+            beatInterval = 60 / bpmNow
+            nextBeatTime = ctx.currentTime + 0.06
+            running = true
+            let beatCount = 0
+
+            function scheduler() {
+              if (!running) return
+              const lookAhead = 0.14
+              while (nextBeatTime < ctx.currentTime + lookAhead) {
+                const accent = beatCount % 4 === 0
+                tick(nextBeatTime, accent)
+                if (beatCount % 2 === 0) blip(nextBeatTime + 0.02, accent ? 330 : 440)
+                if (onBeat) onBeat(beatCount)
+                beatCount++
+                nextBeatTime += beatInterval
+              }
+              timer = window.setTimeout(scheduler, 30)
+            }
+
+            scheduler()
+          }
+
+          function stop() {
+            running = false
+            if (timer) window.clearTimeout(timer)
+            timer = 0
+          }
+
+          function hit(kind) {
+            ensure()
+            if (ctx.state === "suspended") ctx.resume()
+            const t = ctx.currentTime + 0.01
+            const osc = ctx.createOscillator()
+            const gain = ctx.createGain()
+            osc.type = "square"
+            const f =
+              kind === "perfect"
+                ? 1040
+                : kind === "gold"
+                  ? 1320
+                  : kind === "great"
+                    ? 920
+                    : kind === "good"
+                      ? 740
+                      : kind === "bad"
+                        ? 420
+                        : kind === "shield"
+                          ? 560
+                          : 220
+            osc.frequency.setValueAtTime(f, t)
+            gain.gain.setValueAtTime(0, t)
+            gain.gain.linearRampToValueAtTime(kind === "miss" ? 0.12 : 0.16, t + 0.01)
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08)
+            osc.connect(gain)
+            gain.connect(master)
+            osc.start(t)
+            osc.stop(t + 0.09)
+
+            if (kind === "gold") {
+              const o2 = ctx.createOscillator()
+              const g2 = ctx.createGain()
+              o2.type = "triangle"
+              o2.frequency.setValueAtTime(660, t)
+              g2.gain.setValueAtTime(0, t)
+              g2.gain.linearRampToValueAtTime(0.12, t + 0.01)
+              g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+              o2.connect(g2)
+              g2.connect(master)
+              o2.start(t + 0.02)
+              o2.stop(t + 0.18)
+            }
+          }
+
+          return { start, stop, hit }
+        })()
+
+        const engine = (() => {
+          const canvas = ui.canvas
+          const ctx = canvas.getContext("2d")
+          const w = canvas.width
+          const h = canvas.height
+          const laneW = w / config.lanes
+          const judgeY = h - 64
+
+          const state = {
+            screen: "home",
+            mode: "solo",
+            bankId: "basic",
+            bpm: 120,
+            speedLabel: "mid",
+            speedMul: 1,
+            running: false,
+            paused: false,
+            startMs: 0,
+            nowMs: 0,
+            endAtMs: 0,
+            words: [],
+            wordIndex: 0,
+            word: "",
+            notes: [],
+            nextIndex: 0,
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            comboMulCount: 0,
+            judge: { p: 0, gr: 0, g: 0, b: 0, m: 0 },
+            missCount: 0,
+            missLimit: 3,
+            shield: 0,
+            slowUntilMs: 0,
+            levelTotalLetters: 0,
+            levelBaseLettersDone: 0,
+            lastToastAt: 0,
+            particles: [],
+            lastCardAt: 0,
+            wordAllPerfect: true,
+            wordHadMiss: false,
+          }
+
+          function resetStats() {
+            state.score = 0
+            state.combo = 0
+            state.maxCombo = 0
+            state.comboMulCount = 0
+            state.judge = { p: 0, gr: 0, g: 0, b: 0, m: 0 }
+            state.missCount = 0
+            state.shield = 0
+            state.slowUntilMs = 0
+            state.levelTotalLetters = 0
+            state.levelBaseLettersDone = 0
+            state.wordAllPerfect = true
+            state.wordHadMiss = false
+          }
+
+          function effectiveBpm() {
+            return state.bpm * state.speedMul
+          }
+
+          function fallMul() {
+            const slow = performance.now() < state.slowUntilMs ? 0.75 : 1
+            return state.speedMul * slow
+          }
+
+          function buildNotes(word, startMs, bpm) {
+            const beatMs = 60000 / bpm
+            const chars = word.split("")
+            const notes = []
+            for (let i = 0; i < chars.length; i++) {
+              const lane = i % config.lanes
+              const r = rng()
+              const type = r < 0.08 ? "shield" : r < 0.16 ? "slow" : r < 0.22 ? "gold" : "normal"
+              notes.push({
+                id: `${word}-${i}`,
+                lane,
+                char: chars[i].toUpperCase(),
+                timeMs: startMs + i * beatMs,
+                type,
+                hit: false,
+                judged: false,
+              })
+            }
+            return notes
+          }
+
+          function setScreen(name) {
+            state.screen = name
+            ui.home.classList.toggle("hidden", name !== "home")
+            ui.play.classList.toggle("hidden", name !== "play")
+            ui.result.classList.toggle("hidden", name !== "result")
+            ui.ach.classList.toggle("hidden", name !== "ach")
+          }
+
+          function setHudTime(text) {
+            ui.hudTime.textContent = text
+          }
+
+          function setLevelProgress() {
+            const total = Math.max(0, state.levelTotalLetters || 0)
+            const done = Math.max(0, Math.min(total, (state.levelBaseLettersDone || 0) + (state.nextIndex || 0)))
+            const pct = total === 0 ? 0 : Math.round((done / total) * 100)
+            ui.levelFill.style.width = `${pct}%`
+            ui.levelPct.textContent = `${pct}%`
+            ui.levelLabel.textContent =
+              state.mode === "solo"
+                ? `LEVEL ${String(state.bankId || "basic").toUpperCase()}`
+                : state.mode === "time"
+                  ? "TIME"
+                  : state.mode === "endless"
+                    ? "ENDLESS"
+                    : "LEVEL"
+          }
+
+          function setHud() {
+            ui.hudScore.textContent = String(state.score)
+            ui.hudCombo.textContent = String(state.combo)
+            ui.hudMiss.textContent = String(state.missCount)
+            ui.hudShield.textContent = String(state.shield)
+            ui.hudCoins.textContent = String(economy.get())
+            ui.stage.classList.remove("combo10", "combo20", "combo50")
+            if (state.comboMulCount >= 50) ui.stage.classList.add("combo50")
+            else if (state.comboMulCount >= 20) ui.stage.classList.add("combo20")
+            else if (state.comboMulCount >= 10) ui.stage.classList.add("combo10")
+            setLevelProgress()
+          }
+
+          function showToast(type, text) {
+            ui.toast.textContent = text
+            ui.toast.classList.remove("perfect", "good", "miss", "great", "bad", "show")
+            ui.toast.classList.add(type)
+            window.requestAnimationFrame(() => ui.toast.classList.add("show"))
+            state.lastToastAt = performance.now()
+          }
+
+          function showWordCard(word, meaning) {
+            ui.cardWord.textContent = word
+            ui.cardMeaning.textContent = meaning
+            ui.wordCard.classList.remove("show")
+            window.requestAnimationFrame(() => ui.wordCard.classList.add("show"))
+            state.lastCardAt = performance.now()
+            if (window.speechSynthesis) {
+              try {
+                const u = new SpeechSynthesisUtterance(word)
+                u.lang = "en-US"
+                u.rate = 0.92
+                window.speechSynthesis.cancel()
+                window.speechSynthesis.speak(u)
+              } catch {}
+            }
+          }
+
+          function spawnParticles(x, y, color) {
+            const count = 10
+            for (let i = 0; i < count; i++) {
+              state.particles.push({
+                x,
+                y,
+                vx: (rng() - 0.5) * 120,
+                vy: -rng() * 140 - 30,
+                life: 420 + rng() * 180,
+                born: performance.now(),
+                color,
+              })
+            }
+          }
+
+          function setWord(word, baseMs) {
+            state.word = word
+            state.nextIndex = 0
+            state.notes = buildNotes(word, baseMs, effectiveBpm())
+            state.wordAllPerfect = true
+            state.wordHadMiss = false
+            ui.wordText.textContent = word
+            renderWordProgress()
+            updateNextKeycap("idle")
+          }
+
+          function renderWordProgress() {
+            ui.wordProgress.innerHTML = ""
+            const chars = state.word.split("")
+            for (let i = 0; i < chars.length; i++) {
+              const el = document.createElement("div")
+              el.className = "chip"
+              if (i < state.nextIndex) el.classList.add("done")
+              if (i === state.nextIndex) el.classList.add("next")
+              el.textContent = chars[i].toUpperCase()
+              ui.wordProgress.appendChild(el)
+            }
+          }
+
+          function updateNextKeycap(kind) {
+            ui.nextKeycap.classList.remove("hit", "warn")
+            if (kind === "hit") ui.nextKeycap.classList.add("hit")
+            if (kind === "warn") ui.nextKeycap.classList.add("warn")
+            ui.nextKey.textContent = state.word[state.nextIndex]?.toUpperCase?.() ?? "-"
+          }
+
+          function comboMul() {
+            if (state.comboMulCount >= 100) return 3.0
+            if (state.comboMulCount >= 50) return 2.0
+            if (state.comboMulCount >= 20) return 1.5
+            if (state.comboMulCount >= 10) return 1.2
+            return 1.0
+          }
+
+          function globalScoreMul() {
+            let m = 1
+            if (state.speedMul >= 1.5) m *= 1.3
+            else if (state.speedMul >= 1.25) m *= 1.1
+            if (state.mode === "time") m *= 1.2
+            return m
+          }
+
+          function addPoints(points) {
+            state.score += Math.round(points * globalScoreMul())
+          }
+
+          function registerMiss(isWrongKey) {
+            if (state.shield > 0) {
+              state.shield--
+              showToast("good", "SAVE")
+              audio.hit("shield")
+              achievements.onShieldSave()
+              updateNextKeycap("hit")
+              setHud()
+              return
+            }
+
+            state.judge.m++
+            state.missCount++
+            state.combo = 0
+            state.comboMulCount = 0
+            state.wordHadMiss = true
+            state.wordAllPerfect = false
+            showToast("miss", isWrongKey ? "WRONG" : "MISS")
+            audio.hit("miss")
+            updateNextKeycap("warn")
+            ui.canvasShell.classList.remove("shake")
+            ui.canvasShell.offsetHeight
+            ui.canvasShell.classList.add("shake")
+
+            if (state.mode === "time") {
+              state.endAtMs = Math.max(state.startMs, state.endAtMs - config.timePenaltyMs)
+            }
+            if (state.mode === "endless" && state.missCount >= state.missLimit) {
+              endGame()
+              return
+            }
+            setHud()
+          }
+
+          function registerHit(kind, lane, noteType) {
+            let base = 0
+            let judgeMul = 0
+
+            if (kind === "perfect") {
+              state.judge.p++
+              base = config.basePerfect
+              judgeMul = config.judgeMulPerfect
+              showToast("perfect", noteType === "gold" ? "PERFECT+" : "PERFECT")
+              audio.hit(noteType === "gold" ? "gold" : "perfect")
+              spawnParticles((lane + 0.5) * laneW, judgeY, "rgba(77,255,181,0.95)")
+            } else if (kind === "great") {
+              state.judge.gr++
+              state.wordAllPerfect = false
+              base = config.baseGreat
+              judgeMul = config.judgeMulGreat
+              showToast("great", "GREAT")
+              audio.hit("great")
+              spawnParticles((lane + 0.5) * laneW, judgeY, "rgba(77,255,181,0.75)")
+            } else if (kind === "good") {
+              state.judge.g++
+              state.wordAllPerfect = false
+              base = config.baseGood
+              judgeMul = config.judgeMulGood
+              showToast("good", "GOOD")
+              audio.hit("good")
+              spawnParticles((lane + 0.5) * laneW, judgeY, "rgba(255,210,77,0.95)")
+            } else {
+              state.judge.b++
+              state.wordAllPerfect = false
+              base = config.baseBad
+              judgeMul = config.judgeMulBad
+              showToast("bad", "BAD")
+              audio.hit("bad")
+              spawnParticles((lane + 0.5) * laneW, judgeY, "rgba(255,77,157,0.75)")
+            }
+
+            state.combo++
+            state.maxCombo = Math.max(state.maxCombo, state.combo)
+            if (kind === "bad") state.comboMulCount = 0
+            else state.comboMulCount++
+
+            addPoints(base * judgeMul * comboMul())
+            updateNextKeycap("hit")
+            achievements.onCombo(state.maxCombo)
+
+            if (kind === "perfect" && noteType === "gold") {
+              addPoints(160)
+              ui.goldFlash.classList.add("on")
+              window.setTimeout(() => ui.goldFlash.classList.remove("on"), 120)
+              achievements.onGoldPerfect()
+            }
+
+            if (noteType === "slow") {
+              state.slowUntilMs = performance.now() + config.slowEffectMs
+            }
+            if (noteType === "shield") {
+              state.shield = Math.min(2, state.shield + 1)
+            }
+            setHud()
+          }
+
+          function consumeNoteAsMiss() {
+            if (state.nextIndex >= state.notes.length) return
+            state.notes[state.nextIndex].judged = true
+            state.nextIndex++
+            renderWordProgress()
+            registerMiss(false)
+            if (!state.running) return
+            if (state.nextIndex >= state.notes.length) {
+              onWordDone()
+            }
+          }
+
+          function onWordDone() {
+            const bank = getActiveBank()
+            const info = bank.levels.find((x) => x.word === state.word) || { word: state.word, meaning: "" }
+            if (info.meaning) showWordCard(info.word, info.meaning)
+            achievements.bumpWordsDone()
+            const wordLen = state.word.length
+            const coeff = Number(bank.diff) || 1
+            const wordReward = wordLen * 10 * coeff
+            const perfectWordBonus = state.wordAllPerfect && !state.wordHadMiss ? wordLen * 20 : 0
+            addPoints(wordReward + perfectWordBonus)
+            if (perfectWordBonus > 0) achievements.onPerfectWord()
+            state.levelBaseLettersDone += wordLen
+            setLevelProgress()
+
+            state.wordIndex++
+            if (state.mode === "solo" && state.wordIndex >= state.words.length) {
+              const unlocked = getUnlockedIndex()
+              const current = bankOrder.indexOf(state.bankId)
+              if (current >= 0 && current === unlocked && unlocked < bankOrder.length - 1) {
+                setUnlockedIndex(unlocked + 1)
+              }
+              endGame()
+              return
+            }
+            const baseMs = performance.now() + 700
+            const nextWord =
+              state.mode === "solo"
+                ? state.words[state.wordIndex]
+                : getActiveBank().levels[Math.floor(rng() * getActiveBank().levels.length)].word
+            setWord(nextWord, baseMs)
+          }
+
+          function startGame() {
+            resetStats()
+            state.running = true
+            state.paused = false
+            state.startMs = performance.now()
+            state.endAtMs = state.mode === "time" ? state.startMs + config.timeAttackMs : Infinity
+
+            state.bankId = getActiveBankId()
+            state.words =
+              state.mode === "solo" ? buildLevelWords(config.levelTargetLetters, config.levelSlackLetters) : []
+            state.levelTotalLetters = state.words.reduce((sum, w) => sum + w.length, 0)
+            state.levelBaseLettersDone = 0
+            state.wordIndex = 0
+            setWord(
+              state.mode === "solo"
+                ? state.words[0]
+                : getActiveBank().levels[Math.floor(rng() * getActiveBank().levels.length)].word,
+              performance.now() + 900,
+            )
+
+            setHud()
+            setScreen("play")
+
+            audio.start(effectiveBpm(), () => {
+              ui.pulse.classList.add("on")
+              window.setTimeout(() => ui.pulse.classList.remove("on"), 100)
+            })
+
+            loop()
+          }
+
+          function pauseGame() {
+            if (!state.running) return
+            state.paused = !state.paused
+            ui.btnPause.textContent = state.paused ? "RESUME" : "PAUSE"
+            if (state.paused) audio.stop()
+            else audio.start(effectiveBpm(), () => {
+              ui.pulse.classList.add("on")
+              window.setTimeout(() => ui.pulse.classList.remove("on"), 100)
+            })
+          }
+
+          function endGame() {
+            state.running = false
+            state.paused = false
+            audio.stop()
+            ui.btnPause.textContent = "PAUSE"
+            setScreen("result")
+            renderResult()
+          }
+
+          function renderResult() {
+            ui.resScore.textContent = String(state.score)
+            ui.resMaxCombo.textContent = String(state.maxCombo)
+            ui.resP.textContent = String(state.judge.p)
+            ui.resGr.textContent = String(state.judge.gr)
+            ui.resG.textContent = String(state.judge.g)
+            ui.resB.textContent = String(state.judge.b)
+            ui.resM.textContent = String(state.judge.m)
+            const total = state.judge.p + state.judge.gr + state.judge.g + state.judge.b + state.judge.m
+            const hit = state.judge.p + state.judge.gr + state.judge.g + state.judge.b
+            const acc = total === 0 ? 0 : Math.round((hit / total) * 100)
+            ui.resAcc.textContent = `${acc}%`
+            const strong = state.judge.p + state.judge.gr
+            const strongRate = total === 0 ? 0 : strong / total
+            const rank =
+              acc >= 98 && state.judge.m === 0
+                ? "SSS"
+                : acc >= 95
+                  ? "SS"
+                  : acc >= 90
+                    ? "S"
+                    : acc >= 82
+                      ? "A"
+                      : acc >= 70
+                        ? "B"
+                        : "C"
+            const title =
+              rank === "SSS"
+                ? "RHYTHM GOD"
+                : rank === "SS"
+                  ? "SPELL MASTER"
+                  : rank === "S"
+                    ? "NEON ACE"
+                    : rank === "A"
+                      ? strongRate > 0.65
+                        ? "ON BEAT"
+                        : "SHARP HANDS"
+                      : rank === "B"
+                        ? "KEEP TRAINING"
+                        : "ROOKIE"
+            ui.resRank.textContent = rank
+            ui.resTitle.textContent = title
+            setHudTime("--")
+
+            achievements.onRunEnd({
+              mode: state.mode,
+              rank,
+              score: state.score,
+              miss: state.judge.m,
+              allPerfect: state.judge.gr + state.judge.g + state.judge.b + state.judge.m === 0 && state.judge.p > 0,
+            })
+          }
+
+          function handleKey(e) {
+            if (!state.running) return
+            if (state.paused) {
+              if (e.code === "Space") pauseGame()
+              return
+            }
+            if (e.code === "Space") {
+              pauseGame()
+              return
+            }
+            if (e.key.toLowerCase() === "r") {
+              restartGame()
+              return
+            }
+            const k = (e.key || "").toUpperCase()
+            if (!/^[A-Z]$/.test(k)) return
+
+            const expected = state.word[state.nextIndex]?.toUpperCase?.()
+            if (!expected) return
+
+            if (k !== expected) {
+              registerMiss(true)
+              return
+            }
+
+            const note = state.notes[state.nextIndex]
+            const now = performance.now()
+            const delta = Math.abs(now - note.timeMs)
+            const kind =
+              delta <= config.perfectMs
+                ? "perfect"
+                : delta <= config.greatMs
+                  ? "great"
+                  : delta <= config.goodMs
+                    ? "good"
+                    : delta <= config.badMs
+                      ? "bad"
+                      : "miss"
+
+            if (kind === "miss") {
+              registerMiss(false)
+              return
+            }
+
+            note.judged = true
+            state.nextIndex++
+            renderWordProgress()
+            registerHit(kind, note.lane, note.type)
+            if (state.nextIndex >= state.notes.length) onWordDone()
+          }
+
+          function restartGame() {
+            audio.stop()
+            startGame()
+          }
+
+          function render(now) {
+            ctx.clearRect(0, 0, w, h)
+
+            ctx.fillStyle = "rgba(7,10,20,0.35)"
+            ctx.fillRect(0, 0, w, h)
+
+            for (let i = 0; i < 44; i++) {
+              const x = ((i * 61) % w) + 0.5
+              const y = ((i * 37) % h) + 0.5
+              ctx.fillStyle = i % 3 === 0 ? "rgba(207,232,255,0.12)" : "rgba(77,255,181,0.10)"
+              ctx.fillRect(x, y, 1, 1)
+            }
+
+            for (let i = 1; i < config.lanes; i++) {
+              ctx.fillStyle = "rgba(77,255,181,0.18)"
+              ctx.fillRect(i * laneW - 1, 0, 2, h)
+            }
+
+            ctx.fillStyle = "rgba(77,255,181,0.22)"
+            ctx.fillRect(0, judgeY, w, 3)
+
+            const lead = config.leadMs / fallMul()
+            ctx.font = "16px 'Press Start 2P', ui-monospace, monospace"
+            ctx.textAlign = "center"
+            ctx.textBaseline = "middle"
+
+            for (let i = 0; i < state.notes.length; i++) {
+              const n = state.notes[i]
+              if (n.judged) continue
+              const t = 1 - (n.timeMs - now) / lead
+              if (t < 0) continue
+              const y = clamp(t, 0, 1.1) * (judgeY - 26) + 10
+              const x = n.lane * laneW + laneW / 2
+              const size = 44
+              const rx = Math.round(x - size / 2)
+              const ry = Math.round(y - size / 2)
+
+              ctx.fillStyle = "rgba(7,10,20,0.7)"
+              ctx.fillRect(rx + 3, ry + 4, size, size)
+
+              ctx.fillStyle = "rgba(77,255,181,0.12)"
+              ctx.fillRect(rx, ry, size, size)
+
+              const stroke =
+                n.type === "gold"
+                  ? "rgba(255,210,77,0.9)"
+                  : n.type === "slow"
+                    ? "rgba(255,210,77,0.55)"
+                    : n.type === "shield"
+                      ? "rgba(77,255,181,0.75)"
+                      : i === state.nextIndex
+                        ? "rgba(255,210,77,0.9)"
+                        : "rgba(207,232,255,0.35)"
+              ctx.strokeStyle = stroke
+              ctx.lineWidth = 2
+              ctx.strokeRect(rx + 1, ry + 1, size - 2, size - 2)
+
+              const fill =
+                n.type === "gold"
+                  ? "rgba(255,210,77,0.95)"
+                  : n.type === "slow"
+                    ? "rgba(255,210,77,0.85)"
+                    : n.type === "shield"
+                      ? "rgba(77,255,181,0.92)"
+                      : i === state.nextIndex
+                        ? "rgba(255,210,77,0.95)"
+                        : "rgba(207,232,255,0.92)"
+              ctx.fillStyle = fill
+              ctx.fillText(n.char, x, y + 1)
+            }
+
+            const ps = state.particles
+            const alive = []
+            for (let i = 0; i < ps.length; i++) {
+              const p = ps[i]
+              const age = now - p.born
+              if (age >= p.life) continue
+              const t = age / p.life
+              const x = p.x + p.vx * (age / 1000)
+              const y = p.y + p.vy * (age / 1000) + 120 * t * t
+              const a = 1 - t
+              ctx.fillStyle = p.color.replace("0.95", a.toFixed(2))
+              ctx.fillRect(Math.round(x), Math.round(y), 3, 3)
+              alive.push(p)
+            }
+            state.particles = alive
+          }
+
+          function loop() {
+            if (!state.running) return
+            if (state.paused) {
+              window.requestAnimationFrame(loop)
+              return
+            }
+
+            const now = performance.now()
+            state.nowMs = now
+
+            if (state.mode === "time") {
+              const remain = Math.max(0, state.endAtMs - now)
+              setHudTime(`${Math.ceil(remain / 1000)}s`)
+              if (remain <= 0) {
+                endGame()
+                return
+              }
+            } else {
+              setHudTime(state.mode === "endless" ? "∞" : "--")
+            }
+
+            if (state.nextIndex < state.notes.length) {
+              const next = state.notes[state.nextIndex]
+              if (!next.judged && now - next.timeMs > config.badMs) {
+                consumeNoteAsMiss()
+              }
+            }
+
+            if (ui.toast.classList.contains("show") && now - state.lastToastAt > 420) {
+              ui.toast.classList.remove("show")
+            }
+
+            if (ui.wordCard.classList.contains("show") && now - state.lastCardAt > 1200) {
+              ui.wordCard.classList.remove("show")
+            }
+
+            render(now)
+            window.requestAnimationFrame(loop)
+          }
+
+          function setMode(mode) {
+            state.mode = mode
+          }
+
+          function setSpeed(label, bpm) {
+            state.speedLabel = label
+            state.bpm = bpm
+          }
+
+          function setSpeedMul(m) {
+            state.speedMul = m
+          }
+
+          return {
+            setScreen,
+            setMode,
+            setSpeed,
+            setSpeedMul,
+            startGame,
+            pauseGame,
+            restartGame,
+            endGame,
+            handleKey,
+            state,
+          }
+        })()
+
+        function applyHomeSelection() {
+          const mSolo = ui.modeSolo.getAttribute("aria-pressed") === "true"
+          const mTime = ui.modeTime.getAttribute("aria-pressed") === "true"
+          const mEndless = ui.modeEndless.getAttribute("aria-pressed") === "true"
+          engine.setMode(mSolo ? "solo" : mEndless ? "endless" : mTime ? "time" : "solo")
+
+          const bankId = ui.bankBasic.getAttribute("aria-pressed") === "true" ? "basic" : ui.bankTech.getAttribute("aria-pressed") === "true" ? "tech" : "slang"
+          setActiveBankId(bankId)
+
+          const slow = ui.spdSlow.getAttribute("aria-pressed") === "true"
+          const mid = ui.spdMid.getAttribute("aria-pressed") === "true"
+          const fast = ui.spdFast.getAttribute("aria-pressed") === "true"
+          if (slow) engine.setSpeed("slow", 90)
+          else if (fast) engine.setSpeed("fast", 150)
+          else if (mid) engine.setSpeed("mid", 120)
+          else engine.setSpeed("mid", 120)
+
+          const m075 = ui.mul075.getAttribute("aria-pressed") === "true"
+          const m100 = ui.mul100.getAttribute("aria-pressed") === "true"
+          const m125 = ui.mul125.getAttribute("aria-pressed") === "true"
+          const m150 = ui.mul150.getAttribute("aria-pressed") === "true"
+          engine.setSpeedMul(m075 ? 0.75 : m125 ? 1.25 : m150 ? 1.5 : m100 ? 1 : 1)
+        }
+
+        function wire() {
+          ui.modeSolo.addEventListener("click", () => {
+            setPressed(ui.modeSolo, true)
+            setPressed(ui.modeTime, false)
+            setPressed(ui.modeEndless, false)
+          })
+          ui.modeTime.addEventListener("click", () => {
+            setPressed(ui.modeSolo, false)
+            setPressed(ui.modeTime, true)
+            setPressed(ui.modeEndless, false)
+          })
+          ui.modeEndless.addEventListener("click", () => {
+            setPressed(ui.modeSolo, false)
+            setPressed(ui.modeTime, false)
+            setPressed(ui.modeEndless, true)
+          })
+
+          ui.bankBasic.addEventListener("click", () => {
+            setActiveBankId("basic")
+            syncBankToggles()
+          })
+          ui.bankTech.addEventListener("click", () => {
+            setActiveBankId("tech")
+            syncBankToggles()
+          })
+          ui.bankSlang.addEventListener("click", () => {
+            setActiveBankId("slang")
+            syncBankToggles()
+          })
+
+          ui.spdSlow.addEventListener("click", () => {
+            setPressed(ui.spdSlow, true)
+            setPressed(ui.spdMid, false)
+            setPressed(ui.spdFast, false)
+          })
+          ui.spdMid.addEventListener("click", () => {
+            setPressed(ui.spdSlow, false)
+            setPressed(ui.spdMid, true)
+            setPressed(ui.spdFast, false)
+          })
+          ui.spdFast.addEventListener("click", () => {
+            setPressed(ui.spdSlow, false)
+            setPressed(ui.spdMid, false)
+            setPressed(ui.spdFast, true)
+          })
+
+          ui.mul075.addEventListener("click", () => {
+            setPressed(ui.mul075, true)
+            setPressed(ui.mul100, false)
+            setPressed(ui.mul125, false)
+            setPressed(ui.mul150, false)
+          })
+          ui.mul100.addEventListener("click", () => {
+            setPressed(ui.mul075, false)
+            setPressed(ui.mul100, true)
+            setPressed(ui.mul125, false)
+            setPressed(ui.mul150, false)
+          })
+          ui.mul125.addEventListener("click", () => {
+            setPressed(ui.mul075, false)
+            setPressed(ui.mul100, false)
+            setPressed(ui.mul125, true)
+            setPressed(ui.mul150, false)
+          })
+          ui.mul150.addEventListener("click", () => {
+            setPressed(ui.mul075, false)
+            setPressed(ui.mul100, false)
+            setPressed(ui.mul125, false)
+            setPressed(ui.mul150, true)
+          })
+
+          ui.btnStart.addEventListener("click", () => {
+            applyHomeSelection()
+            engine.startGame()
+          })
+
+          ui.btnPause.addEventListener("click", () => engine.pauseGame())
+          ui.btnRestart.addEventListener("click", () => engine.restartGame())
+
+          ui.btnAgain.addEventListener("click", () => {
+            engine.setScreen("home")
+          })
+          ui.btnBack.addEventListener("click", () => {
+            engine.setScreen("home")
+          })
+
+          let screenBeforeAch = "home"
+          const openAch = () => {
+            screenBeforeAch = engine.state.screen === "ach" ? "home" : engine.state.screen
+            engine.setScreen("ach")
+            renderCoins()
+            renderAchievements()
+          }
+          ui.btnAchHome.addEventListener("click", openAch)
+          ui.btnAchRes.addEventListener("click", openAch)
+          ui.btnAchBack.addEventListener("click", () => {
+            engine.setScreen(screenBeforeAch === "result" ? "result" : "home")
+          })
+
+          window.addEventListener("keydown", (e) => {
+            if (engine.state.screen !== "play") return
+            engine.handleKey(e)
+          })
+        }
+
+        engine.setScreen("home")
+        syncBankLocks()
+        syncBankToggles()
+        renderCoins()
+        renderAchievements()
+        wire()
+      })()
+    </script>
+  </body>
+</html>
